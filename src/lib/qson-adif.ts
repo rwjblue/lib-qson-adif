@@ -1,6 +1,7 @@
 import { AdifParser } from 'adif-parser-ts'
+import type { SimpleAdif } from 'adif-parser-ts'
 import { bandForFrequency } from '@ham2k/lib-operation-data'
-import type { AdifFieldMap, AdifToQSONOptions, ParsedQSON, QSO, QSOReference, QSOWithMetadata } from '../types'
+import type { AdifToQSONOptions, ParsedQSON, QSO, QSOReference, QSOWithMetadata } from '../types'
 
 export function adifToQSON (str: string, options: AdifToQSONOptions = {}): ParsedQSON {
   const qson = parseADIF(str, options)
@@ -13,11 +14,7 @@ function parseADIF (str: string, options: AdifToQSONOptions = {}): ParsedQSON {
   const qsos: QSOWithMetadata[] = []
   const errors: QSOWithMetadata[] = []
 
-  const adif = AdifParser.parseAdi(cleanupBadADIF(str)) as {
-    header?: Record<string, unknown>
-    records: AdifFieldMap[]
-  }
-
+  const adif: SimpleAdif = AdifParser.parseAdi(cleanupBadADIF(str))
   headers = adif.header ?? {}
 
   if (headers.programid === 'LoTW') {
@@ -27,6 +24,15 @@ function parseADIF (str: string, options: AdifToQSONOptions = {}): ParsedQSON {
   }
 
   let qsoCount = 0
+  if (!adif.records) {
+    return {
+      source: 'adif',
+      rawHeaders: headers,
+      qsos,
+      errors
+    }
+  }
+
   adif.records.forEach((adifQSO) => {
     const qso = parseAdifQSO(adifQSO, options)
     if (qso) {
@@ -59,7 +65,7 @@ function parseADIF (str: string, options: AdifToQSONOptions = {}): ParsedQSON {
 }
 
 function condSet (
-  src: AdifFieldMap,
+  src: Record<string, string>,
   dest: Record<string, unknown>,
   field: string,
   destField?: string,
@@ -97,7 +103,7 @@ function cleanupCounty (country: unknown, county: string): string {
   }
 }
 
-function parseAdifQSO (adifQSO: AdifFieldMap, options: AdifToQSONOptions): QSOWithMetadata {
+function parseAdifQSO (adifQSO: Record<string, string>, options: AdifToQSONOptions): QSOWithMetadata {
   const qso: QSOWithMetadata = { our: {}, their: {} }
   try {
     condSet(adifQSO, qso.their, 'call', 'call', (x) => x.replace('_', '/'))

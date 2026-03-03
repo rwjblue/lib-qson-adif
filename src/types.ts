@@ -1,5 +1,3 @@
-export type AdifFieldMap = Record<string, string | number | undefined>
-
 export interface AdifToQSONOptions {
   source?: string
   genericQSL?: string | false
