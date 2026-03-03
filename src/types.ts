@@ -26,7 +26,7 @@ export interface StationData {
   lon?: string
   entityPrefix?: string
   power?: string
-  freq?: number | string
+  freq?: number
   band?: string
   [key: string]: unknown
 }
@@ -61,7 +61,7 @@ export interface QSLData {
 export interface QSO {
   our: StationData
   their: StationData
-  freq?: number | string
+  freq?: number
   band?: string
   mode?: string
   startAt?: string

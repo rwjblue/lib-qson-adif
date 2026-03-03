@@ -116,13 +116,13 @@ function parseAdifQSO (adifQSO: Record<string, string>, options: AdifToQSONOptio
     condSet(adifQSO, qso.our, 'station_callsign', 'call', (x) => x.replace('_', '/'))
 
     qso.freq = parseFrequency(adifQSO.freq)
-    qso.band = (typeof adifQSO.band === 'string' && adifQSO.band.toLowerCase()) || (typeof qso.freq === 'number' ? bandForFrequency(qso.freq) : undefined)
+    qso.band = adifQSO.band?.toLowerCase() ?? (qso.freq === undefined ? undefined : bandForFrequency(qso.freq))
 
     if (adifQSO.freq_rx !== undefined) {
-      const rx = parseFrequency(adifQSO.freq_rx)
-      if (rx !== qso.freq) {
-        qso.their.freq = parseFrequency(adifQSO.freq_rx)
-        qso.their.band = (adifQSO.band_rx as string | undefined) || (typeof qso.their.freq === 'number' ? bandForFrequency(qso.their.freq) : undefined)
+      const rxFreq = parseFrequency(adifQSO.freq_rx)
+      if (rxFreq !== qso.freq) {
+        qso.their.freq = rxFreq
+        qso.their.band = adifQSO.band_rx ?? (qso.their.freq === undefined ? undefined : bandForFrequency(qso.their.freq))
       }
     }
 
@@ -312,14 +312,14 @@ function parseAdifQSO (adifQSO: Record<string, string>, options: AdifToQSONOptio
 
 const REGEXP_FOR_NUMERIC_FREQUENCY = /^[\d.]+$/
 
-function parseFrequency (freq: unknown): number | string | undefined {
+function parseFrequency (freq: unknown): number | undefined {
   if (typeof freq === 'string' && freq.match(REGEXP_FOR_NUMERIC_FREQUENCY)) {
     const n = Number.parseFloat(freq) * 1000
     return Math.round((n + Number.EPSILON) * 100) / 100
   } else if (typeof freq === 'number') {
     return freq
   } else {
-    return freq as string | undefined
+    return undefined
   }
 }
 
