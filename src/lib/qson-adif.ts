@@ -110,13 +110,13 @@ function parseAdifQSO (adifQSO: AdifFieldMap, options: AdifToQSONOptions): QSOWi
     condSet(adifQSO, qso.our, 'station_callsign', 'call', (x) => x.replace('_', '/'))
 
     qso.freq = parseFrequency(adifQSO.freq)
-    qso.band = (typeof adifQSO.band === 'string' && adifQSO.band.toLowerCase()) || bandForFrequency(qso.freq)
+    qso.band = (typeof adifQSO.band === 'string' && adifQSO.band.toLowerCase()) || (typeof qso.freq === 'number' ? bandForFrequency(qso.freq) : undefined)
 
     if (adifQSO.freq_rx !== undefined) {
       const rx = parseFrequency(adifQSO.freq_rx)
       if (rx !== qso.freq) {
         qso.their.freq = parseFrequency(adifQSO.freq_rx)
-        qso.their.band = (adifQSO.band_rx as string | undefined) || bandForFrequency(qso.their.freq as number | string | undefined)
+        qso.their.band = (adifQSO.band_rx as string | undefined) || (typeof qso.their.freq === 'number' ? bandForFrequency(qso.their.freq) : undefined)
       }
     }
 
