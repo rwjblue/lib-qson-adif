@@ -1,21 +1,26 @@
 import { AdifParser } from 'adif-parser-ts'
 import { bandForFrequency } from '@ham2k/lib-operation-data'
+import type { AdifFieldMap, AdifToQSONOptions, ParsedQSON, QSO, QSOReference, QSOWithMetadata } from '../types'
 
-export function adifToQSON (str, options) {
+export function adifToQSON (str: string, options: AdifToQSONOptions = {}): ParsedQSON {
   const qson = parseADIF(str, options)
   qson.version = '0.4'
   return qson
 }
 
-function parseADIF (str, options = {}) {
-  let headers = {}
-  const qsos = [], errors = []
+function parseADIF (str: string, options: AdifToQSONOptions = {}): ParsedQSON {
+  let headers: Record<string, unknown> = {}
+  const qsos: QSOWithMetadata[] = []
+  const errors: QSOWithMetadata[] = []
 
-  const adif = AdifParser.parseAdi(cleanupBadADIF(str))
+  const adif = AdifParser.parseAdi(cleanupBadADIF(str)) as {
+    header?: Record<string, unknown>
+    records: AdifFieldMap[]
+  }
 
-  headers = adif.header
+  headers = adif.header ?? {}
 
-  if (headers?.programid === 'LoTW') {
+  if (headers.programid === 'LoTW') {
     options.genericQSL = false
   } else {
     options.genericQSL = 'qsl'
@@ -27,7 +32,7 @@ function parseADIF (str, options = {}) {
     if (qso) {
       qsoCount++
       qso._number = qsoCount
-      if (options.source) qso._source = options.source + ":qso-" + qsoCount
+      if (options.source) qso._source = `${options.source}:qso-${qsoCount}`
 
       if (qso._error) {
         errors.push(qso)
@@ -38,10 +43,10 @@ function parseADIF (str, options = {}) {
   })
 
   qsos.sort((a, b) => {
-    if ((a.startAtMillis || 0) !== (b.startAtMillis || 0)) {
-      return (a.startAtMillis || 0) - (b.startAtMillis || 0)
+    if ((a.startAtMillis ?? 0) !== (b.startAtMillis ?? 0)) {
+      return (a.startAtMillis ?? 0) - (b.startAtMillis ?? 0)
     } else {
-      return a._number - b._number
+      return (a._number ?? 0) - (b._number ?? 0)
     }
   })
 
@@ -53,11 +58,17 @@ function parseADIF (str, options = {}) {
   }
 }
 
-function condSet (src, dest, field, destField, f) {
-  let val = src[field] ?? src[field + '_intl']
+function condSet (
+  src: AdifFieldMap,
+  dest: Record<string, unknown>,
+  field: string,
+  destField?: string,
+  f?: (value: string) => unknown
+): unknown {
+  let val: unknown = src[field] ?? src[`${field}_intl`]
 
   if (val !== undefined) {
-    val = f ? f(val) : val
+    val = f ? f(String(val)) : val
     dest[destField ?? field] = val
   }
 
@@ -67,29 +78,28 @@ function condSet (src, dest, field, destField, f) {
 const REGEXP_FOR_EOH = /<BR>(?=(.*)<EOH>)/gi
 const REGEXP_FOR_MIXW_BAD_ADIF = /<(PROGRAMID|PROGRAMVERSION)>(.+)([\n\r]+)/gi
 
-function cleanupBadADIF(str) {
-  str = str.replaceAll(REGEXP_FOR_EOH, "")
-  str = str.replaceAll(REGEXP_FOR_MIXW_BAD_ADIF, (match, p1, p2, p3) => `<${p1}:${p2.length}>${p2}${p3}`)
+function cleanupBadADIF (str: string): string {
+  str = str.replace(REGEXP_FOR_EOH, '')
+  str = str.replace(REGEXP_FOR_MIXW_BAD_ADIF, (_match: string, p1: string, p2: string, p3: string) => `<${p1}:${p2.length}>${p2}${p3}`)
   return str
 }
 
 const REGEXP_FOR_US_COUNTRY = /(United States|Hawaii|Alaska)/i
 const REGEXP_FOR_OTHER_COUNTRIES_WITH_COUNTIES = /(Puerto Rico)/i
 
-function cleanupCounty (country, county) {
-  if (country?.match(REGEXP_FOR_US_COUNTRY)) {
+function cleanupCounty (country: unknown, county: string): string {
+  if (typeof country === 'string' && country.match(REGEXP_FOR_US_COUNTRY)) {
     return `US/${county.replace(/,\s*/, '/')}`
-  } else if (country?.match(REGEXP_FOR_OTHER_COUNTRIES_WITH_COUNTIES)) {
+  } else if (typeof country === 'string' && country.match(REGEXP_FOR_OTHER_COUNTRIES_WITH_COUNTIES)) {
     return county.replace(/,\s*/, '/')
   } else {
     return `??/${county.replace(/,\s*/, '/')}`
   }
 }
 
-function parseAdifQSO (adifQSO, options) {
-  const qso = { our: {}, their: {} }
+function parseAdifQSO (adifQSO: AdifFieldMap, options: AdifToQSONOptions): QSOWithMetadata {
+  const qso: QSOWithMetadata = { our: {}, their: {} }
   try {
-
     condSet(adifQSO, qso.their, 'call', 'call', (x) => x.replace('_', '/'))
     condSet(adifQSO, qso.their, 'contacted_op', 'operator', (x) => x.replace('_', '/'))
     condSet(adifQSO, qso.their, 'eq_call', 'owner', (x) => x.replace('_', '/'))
@@ -100,40 +110,40 @@ function parseAdifQSO (adifQSO, options) {
     condSet(adifQSO, qso.our, 'station_callsign', 'call', (x) => x.replace('_', '/'))
 
     qso.freq = parseFrequency(adifQSO.freq)
-    qso.band = (adifQSO.band && adifQSO.band.toLowerCase()) || bandForFrequency(qso.freq)
+    qso.band = (typeof adifQSO.band === 'string' && adifQSO.band.toLowerCase()) || bandForFrequency(qso.freq)
 
-    if (adifQSO.freq_rx) {
+    if (adifQSO.freq_rx !== undefined) {
       const rx = parseFrequency(adifQSO.freq_rx)
       if (rx !== qso.freq) {
         qso.their.freq = parseFrequency(adifQSO.freq_rx)
-        qso.their.band = adifQSO.band_rx || bandForFrequency(qso.their.freq)
+        qso.their.band = (adifQSO.band_rx as string | undefined) || bandForFrequency(qso.their.freq as number | string | undefined)
       }
     }
 
-    qso.mode = adifQSO.mode
+    qso.mode = adifQSO.mode as string | undefined
 
-    if (adifQSO.qso_date) {
-      qso.startAt = adifDateToISO(adifQSO.qso_date, adifQSO.time_on || adifQSO.time_off || '000000')
+    if (adifQSO.qso_date !== undefined) {
+      qso.startAt = adifDateToISO(String(adifQSO.qso_date), String(adifQSO.time_on ?? adifQSO.time_off ?? '000000'))
       qso.startAtMillis = Date.parse(qso.startAt).valueOf()
     }
 
-    if (adifQSO.qso_date_off) {
-      qso.endAt = adifDateToISO(adifQSO.qso_date_off, adifQSO.time_off || '235959')
+    if (adifQSO.qso_date_off !== undefined) {
+      qso.endAt = adifDateToISO(String(adifQSO.qso_date_off), String(adifQSO.time_off ?? '235959'))
       qso.endAtMillis = Date.parse(qso.endAt).valueOf()
-    } else if (adifQSO.time_off) {
-      qso.endAt = adifDateToISO(adifQSO.qso_date, adifQSO.time_off || '235959')
+    } else if (adifQSO.time_off !== undefined) {
+      qso.endAt = adifDateToISO(String(adifQSO.qso_date), String(adifQSO.time_off ?? '235959'))
       qso.endAtMillis = Date.parse(qso.endAt).valueOf()
-      if (qso.endAtMillis < qso.startAtMillis) {
-        qso.endAtMillis += 24 * 60 * 60 * 1000
+      if ((qso.endAtMillis ?? 0) < (qso.startAtMillis ?? 0)) {
+        qso.endAtMillis = (qso.endAtMillis ?? 0) + (24 * 60 * 60 * 1000)
         qso.endAt = new Date(qso.endAtMillis).toISOString()
       }
     }
 
-    if (!qso.endAt && qso.startAt) {
+    if (qso.endAt === undefined && qso.startAt !== undefined) {
       qso.endAt = qso.startAt
       qso.endAtMillis = qso.startAtMillis
     }
-    if (!qso.startAt && qso.endAt) {
+    if (qso.startAt === undefined && qso.endAt !== undefined) {
       qso.startAt = qso.endAt
       qso.startAtMillis = qso.endAtMillis
     }
@@ -182,21 +192,19 @@ function parseAdifQSO (adifQSO, options) {
 
     condSet(adifQSO, qso.our, 'tx_pwr', 'power')
 
-    // QSL Information
-    if (adifQSO.app_qrzlog_qsldate) {
+    if (adifQSO.app_qrzlog_qsldate !== undefined) {
       qso.qsl = qso.qsl ?? {}
       qso.qsl.qrz = { received: true }
       condSet(adifQSO, qso.qsl.qrz, 'app_qrzlog_logid', 'id')
       condSet(adifQSO, qso.qsl.qrz, 'app_qrzlog_qsldate', 'receivedOn', adifDateToISO)
     }
 
-    if (adifQSO.lotw_qslrdate) {
-      // QRZ ADIF includes LOTW dates
+    if (adifQSO.lotw_qslrdate !== undefined) {
       qso.qsl = qso.qsl ?? {}
       qso.qsl.lotw = { received: true }
       condSet(adifQSO, qso.qsl.lotw, 'lotw_qslrdate', 'receivedOn', adifDateToISO)
       condSet(adifQSO, qso.qsl.lotw, 'lotw_qslsdate', 'sentOn', adifDateToISO)
-    } else if (adifQSO.app_lotw_rxqsl) {
+    } else if (adifQSO.app_lotw_rxqsl !== undefined) {
       qso.qsl = qso.qsl ?? {}
       qso.qsl.lotw = { received: true }
       condSet(adifQSO, qso.qsl.lotw, 'app_qrzlog_logid', 'id')
@@ -219,12 +227,6 @@ function parseAdifQSO (adifQSO, options) {
       condSet(adifQSO, qso.qsl.clublog, 'app_dxkeeper_clublog_qslrdate', 'receivedOn', adifDateToISO)
     }
 
-    // if (adifQSO.app_dxkeeper_qrzcom_qslrdate) {  // Not reliable right now
-    //   qso.qsl = qso.qsl ?? {}
-    //   qso.qsl.qrz = { received: true }
-    //   condSet(adifQSO, qso.qsl.qrz, 'app_dxkeeper_qrzcom_qslrdate', 'receivedOn', adifDateToISO)
-    // }
-
     if (adifQSO.qsl_rcvd === 'Y' && options.genericQSL) {
       qso.qsl = qso.qsl ?? {}
       qso.qsl.qsl = { received: true }
@@ -232,63 +234,67 @@ function parseAdifQSO (adifQSO, options) {
       condSet(adifQSO, qso.qsl.qsl, 'qslsdate', 'sentOn', adifDateToISO)
     }
 
-    Object.keys(qso.qsl || {}).forEach((s) => {
-      qso.qsl.received = qso.qsl.received || qso.qsl[s].received
+    Object.keys(qso.qsl ?? {}).forEach((s) => {
+      const method = qso.qsl?.[s]
+      if (!method || typeof method !== 'object') return
 
-      if (qso.qsl[s].receivedOn) {
-        qso.qsl[s].receivedOnMillis = Date.parse(qso.qsl[s].receivedOn).valueOf()
+      qso.qsl = qso.qsl ?? {}
+      qso.qsl.received = Boolean(qso.qsl.received || method.received)
+
+      if (method.receivedOn) {
+        method.receivedOnMillis = Date.parse(method.receivedOn).valueOf()
       }
 
-      if (qso.qsl[s].sentOn) {
-        qso.qsl[s].sentOnMillis = Date.parse(qso.qsl[s].sentOn).valueOf()
+      if (method.sentOn) {
+        method.sentOnMillis = Date.parse(method.sentOn).valueOf()
       }
     })
 
-    // References
-    if (adifQSO.contest_id) {
+    if (adifQSO.contest_id !== undefined) {
       qso.refs = qso.refs ?? []
-      qso.refs.push({ type: 'contest', ref: adifQSO.contest_id })
+      qso.refs.push({ type: 'contest', ref: String(adifQSO.contest_id) })
     }
 
-    if (adifQSO.iota) {
+    if (adifQSO.iota !== undefined) {
       qso.refs = qso.refs ?? []
-      const ref = { type: 'iota', ref: adifQSO.iota }
+      const ref: QSOReference = { type: 'iota', ref: String(adifQSO.iota) }
       condSet(adifQSO, ref, 'iota_island_id', 'island')
       qso.refs.push(ref)
     }
-    if (adifQSO.my_iota) {
+    if (adifQSO.my_iota !== undefined) {
       qso.refs = qso.refs ?? []
-      const ref = { type: 'iotaActivation', ref: adifQSO.my_iota }
+      const ref: QSOReference = { type: 'iotaActivation', ref: String(adifQSO.my_iota) }
       condSet(adifQSO, ref, 'my_iota_island_id', 'island')
       qso.refs.push(ref)
     }
 
-    if (adifQSO.sota) {
+    if (adifQSO.sota !== undefined) {
       qso.refs = qso.refs ?? []
-      qso.refs.push({ type: 'sota', ref: adifQSO.sota })
+      qso.refs.push({ type: 'sota', ref: String(adifQSO.sota) })
     }
-    if (adifQSO.my_sota) {
+    if (adifQSO.my_sota !== undefined) {
       qso.refs = qso.refs ?? []
-      qso.refs.push({ type: 'sotaActivation', ref: adifQSO.my_sota })
+      qso.refs.push({ type: 'sotaActivation', ref: String(adifQSO.my_sota) })
     }
 
-    if (adifQSO.sig || adifQSO.sig_intl || adifQSO.my_sig || adifQSO.my_sig_intl ) {
-      const sigType = (adifQSO.sig_intl || adifQSO.my_sig_intl || adifQSO.sig || adifQSO.my_sig ).toLowerCase()
+    if (adifQSO.sig !== undefined || adifQSO.sig_intl !== undefined || adifQSO.my_sig !== undefined || adifQSO.my_sig_intl !== undefined) {
+      const sigType = String(adifQSO.sig_intl ?? adifQSO.my_sig_intl ?? adifQSO.sig ?? adifQSO.my_sig).toLowerCase()
 
       qso.refs = qso.refs ?? []
 
       const sigValue = adifQSO.sig_info_intl ?? adifQSO.sig_info
-      if (sigValue || adifQSO.sig || adifQSO.sig_intl) qso.refs.push({ type: sigType, ref: sigValue })
+      if (sigValue !== undefined || adifQSO.sig !== undefined || adifQSO.sig_intl !== undefined) qso.refs.push({ type: sigType, ref: sigValue as string | undefined })
 
       const mySigValue = adifQSO.my_sig_info_intl ?? adifQSO.my_sig_info
-      if (mySigValue || adifQSO.my_sig || adifQSO.my_sig_intl) qso.refs.push({ type: `${sigType}Activation`, ref: mySigValue })
+      if (mySigValue !== undefined || adifQSO.my_sig !== undefined || adifQSO.my_sig_intl !== undefined) qso.refs.push({ type: `${sigType}Activation`, ref: mySigValue as string | undefined })
     }
 
     return qso
-  } catch (error) {
-    qso._error = `${error.name}: ${error.message}`
+  } catch (error: unknown) {
+    const e = error as Error
+    qso._error = `${e.name}: ${e.message}`
     console.error(
-      `Error parsing ADIF QSO - ${error.name}: ${error.message}`,
+      `Error parsing ADIF QSO - ${e.name}: ${e.message}`,
       '-- QSO Data:',
       adifQSO,
       '-- Error:',
@@ -300,16 +306,18 @@ function parseAdifQSO (adifQSO, options) {
 
 const REGEXP_FOR_NUMERIC_FREQUENCY = /^[\d.]+$/
 
-function parseFrequency (freq) {
-  if (freq && freq.match(REGEXP_FOR_NUMERIC_FREQUENCY)) {
+function parseFrequency (freq: unknown): number | string | undefined {
+  if (typeof freq === 'string' && freq.match(REGEXP_FOR_NUMERIC_FREQUENCY)) {
     const n = Number.parseFloat(freq) * 1000
     return Math.round((n + Number.EPSILON) * 100) / 100
-  } else {
+  } else if (typeof freq === 'number') {
     return freq
+  } else {
+    return freq as string | undefined
   }
 }
 
-function adifDateToISO (str, time) {
+function adifDateToISO (str: string, time?: string): string {
   if (time && time.indexOf(':')) {
     time = [time.substring(0, 2) || '00', time.substring(2, 4) || '00', time.substring(4, 6) || '00'].join(':')
   } else {
@@ -318,3 +326,4 @@ function adifDateToISO (str, time) {
   return [str.substring(0, 4), str.substring(4, 6), str.substring(6, 8)].join('-') + `T${time}Z`
 }
 
+export type { QSO }

@@ -1,20 +1,18 @@
 import { adifToQSON } from './qson-adif'
-import fs from 'fs'
+import fs from 'node:fs'
 
 describe('adifToQSON', () => {
   it('should work with LoTW files', () => {
-    const lotw = fs.readFileSync('src/lib/samples/ki2d-lotw.adi', 'ascii', (err, data) => data)
+    const lotw = fs.readFileSync('src/lib/samples/ki2d-lotw.adi', 'ascii')
 
     const qson = adifToQSON(lotw)
 
-    // The file has QSOs out of order
     const qsoNumbers = qson.qsos.map((qso) => qso._number)
-    const qsoSortedNumbers = qson.qsos.map((qso) => qso._number).sort((a, b) => a - b)
+    const qsoSortedNumbers = qson.qsos.map((qso) => qso._number).sort((a, b) => (a ?? 0) - (b ?? 0))
     expect(qsoNumbers).not.toEqual(qsoSortedNumbers)
 
-    // The resulting QSOs should be sorted by time
     const qsoTimes = qson.qsos.map((qso) => qso.startAtMillis)
-    const qsoSortedTimes = qson.qsos.map((qso) => qso.startAtMillis).sort((a, b) => a - b)
+    const qsoSortedTimes = qson.qsos.map((qso) => qso.startAtMillis).sort((a, b) => (a ?? 0) - (b ?? 0))
     expect(qsoTimes).toEqual(qsoSortedTimes)
 
     expect(qson.qsos.length).toEqual(13)
@@ -36,12 +34,12 @@ describe('adifToQSON', () => {
     expect(qson.qsos[5].their.grid).toEqual('EM74XU')
     expect(qson.qsos[5].their.ituZone).toEqual(8)
     expect(qson.qsos[5].their.cqZone).toEqual(5)
-    expect(qson.qsos[5].qsl.lotw.receivedOn).toEqual('2021-07-06T12:59:09Z')
-    expect(qson.qsos[5].qsl.lotw.sentOn).toEqual('2021-07-06T12:59:09Z')
+    expect(qson.qsos[5].qsl?.lotw?.receivedOn).toEqual('2021-07-06T12:59:09Z')
+    expect(qson.qsos[5].qsl?.lotw?.sentOn).toEqual('2021-07-06T12:59:09Z')
   })
 
   it('should work with QRZ files', () => {
-    const lotw = fs.readFileSync('src/lib/samples/ki2d-qrz.adi', 'ascii', (err, data) => data)
+    const lotw = fs.readFileSync('src/lib/samples/ki2d-qrz.adi', 'ascii')
 
     const qson = adifToQSON(lotw)
 
@@ -75,7 +73,7 @@ describe('adifToQSON', () => {
   })
 
   it('should work with N1MM files', () => {
-    const lotw = fs.readFileSync('src/lib/samples/ki2d-n1mm.adi', 'ascii', (err, data) => data)
+    const lotw = fs.readFileSync('src/lib/samples/ki2d-n1mm.adi', 'ascii')
 
     const qson = adifToQSON(lotw)
 
@@ -91,12 +89,12 @@ describe('adifToQSON', () => {
     expect(qson.qsos[5].their.call).toEqual('HG5D')
     expect(qson.qsos[5].their.cqZone).toEqual(15)
     expect(qson.qsos[5].their.sent).toEqual('599')
-    expect(qson.qsos[5].refs[0]).toEqual({type: 'contest', ref: 'ARRL-DX-CW'})
+    expect(qson.qsos[5].refs?.[0]).toEqual({ type: 'contest', ref: 'ARRL-DX-CW' })
     expect(qson.qsos[5].qsl).toEqual(undefined)
   })
 
   it('should work with Club Log files', () => {
-    const clublog = fs.readFileSync('src/lib/samples/ki2d-clublog.adi', 'ascii', (err, data) => data)
+    const clublog = fs.readFileSync('src/lib/samples/ki2d-clublog.adi', 'ascii')
 
     const qson = adifToQSON(clublog)
 
@@ -111,12 +109,12 @@ describe('adifToQSON', () => {
     expect(qson.qsos[5].their.dxccCode).toEqual(291)
     expect(qson.qsos[5].their.cqZone).toEqual(5)
     expect(qson.qsos[5].their.sent).toEqual('599')
-    expect(qson.qsos[5].qsl.qsl.receivedOn).toEqual('2020-09-04T00:00:00Z')
-    expect(qson.qsos[5].qsl.received).toEqual(true)
+    expect(qson.qsos[5].qsl?.qsl?.receivedOn).toEqual('2020-09-04T00:00:00Z')
+    expect(qson.qsos[5].qsl?.received).toEqual(true)
   })
 
   it('should work with MixW files', () => {
-    const mixw = fs.readFileSync('src/lib/samples/wo7r-mixw2.adi', 'ascii', (err, data) => data)
+    const mixw = fs.readFileSync('src/lib/samples/wo7r-mixw2.adi', 'ascii')
 
     const qson = adifToQSON(mixw)
 
@@ -142,7 +140,7 @@ describe('adifToQSON', () => {
   })
 
   it('should work with HamRS POTA files', () => {
-    const pota = fs.readFileSync('src/lib/samples/ki2d-pota.adi', 'ascii', (err, data) => data)
+    const pota = fs.readFileSync('src/lib/samples/ki2d-pota.adi', 'ascii')
 
     const qson = adifToQSON(pota)
 
@@ -158,12 +156,12 @@ describe('adifToQSON', () => {
     expect(qson.qsos[0].our.grid).toEqual('FN54ui')
     expect(qson.qsos[0].refs).toEqual([
       { type: 'pota', ref: 'K-1467' },
-      { type: 'potaActivation', ref: 'K-0001' },
+      { type: 'potaActivation', ref: 'K-0001' }
     ])
   })
 
   it('should work with Logger32 files', () => {
-    const clublog = fs.readFileSync('src/lib/samples/k0xm-logger32.adi', 'ascii', (err, data) => data)
+    const clublog = fs.readFileSync('src/lib/samples/k0xm-logger32.adi', 'ascii')
 
     const qson = adifToQSON(clublog)
 
@@ -182,7 +180,7 @@ describe('adifToQSON', () => {
   })
 
   it('should work with LogHK files', () => {
-    const clublog = fs.readFileSync('src/lib/samples/r6yy-loghk.adi', 'ascii', (err, data) => data)
+    const clublog = fs.readFileSync('src/lib/samples/r6yy-loghk.adi', 'ascii')
 
     const qson = adifToQSON(clublog)
 
@@ -202,6 +200,4 @@ describe('adifToQSON', () => {
     expect(qson.qsos[6].startAt).toEqual('2024-01-01T04:04:00Z')
     expect(qson.qsos[6].startAtMillis).toEqual(Date.parse('2024-01-01T04:04:00Z'))
   })
-
 })
-
